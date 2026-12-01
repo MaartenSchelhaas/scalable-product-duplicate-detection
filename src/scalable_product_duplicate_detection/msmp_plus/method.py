@@ -52,7 +52,7 @@ class MsmpPlusMethod(SimilarityMethod):
         """
         Args:
             products (list[PreparedProduct]): All products, in load_products order
-            epsilons (list[float]): Epsilon grid that tune searches
+            epsilons (list[float]): Epsilon grid that tuning searches
             alphas (list[float]): Grid of alpha, the title cosine above which TMWM counts the titles as the same product
             gammas (list[float]): Grid of gamma, the key similarity above which two keys count as the same attribute
             mus (list[float]): Grid of mu, the weight of the title similarity
