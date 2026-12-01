@@ -36,7 +36,7 @@ TEMPERATURE = 0.07
 N_BITS = 256
 R_VALUES = list(range(1, 41))
 
-# MSMP+: about 2000 minhashes; from r = 12 on fewer than 0.03% of the pairs are candidates
+# MSMP+: about 2000 minhashes
 MSMP_PLUS_R_VALUES = [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20]
 
 # MSMP+ grid, tuned per r on the training part

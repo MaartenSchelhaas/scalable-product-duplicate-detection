@@ -21,7 +21,8 @@ dependencies = [
 dev = [
     "jupyter"
 ]
-# Pick one: torch from PyPI, or torch with Intel GPU (XPU) support from PyTorch's own index
+# xpu: torch with Intel GPU support from PyTorch's own index. cpu only exists so uv can lock the PyPI torch and the
+# xpu torch side by side; plain uv sync already installs the PyPI torch
 cpu = [
     "torch>=2.5",
 ]
