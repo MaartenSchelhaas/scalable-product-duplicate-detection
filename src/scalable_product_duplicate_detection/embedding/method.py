@@ -95,7 +95,9 @@ class EmbeddingMethod(SimilarityMethod):
 
     def distance(self, i: int, j: int) -> float:
         """1 - cosine; the vectors have length 1, so their dot product is the cosine similarity."""
-        return 1.0 - float(self.vectors[i] @ self.vectors[j])
+        cosine = float(self.vectors[i] @ self.vectors[j])
+        distance = 1.0 - cosine
+        return distance
 
     def parameter_grid(self) -> list[dict]:
         """Only epsilon is tuned."""

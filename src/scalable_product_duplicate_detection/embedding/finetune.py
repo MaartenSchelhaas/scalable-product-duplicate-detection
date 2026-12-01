@@ -50,8 +50,12 @@ def finetune(
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
 
+    model_ids = []
+    for product in products:
+        model_ids.append(product.model_id)
+
     # One integer per modelID for the whole run; the loss only compares labels for equality
-    _, label_of_product = np.unique([product.model_id for product in products], return_inverse=True)
+    _, label_of_product = np.unique(model_ids, return_inverse=True)
     groups, singletons = _split_groups_and_singletons(products, finetune_indices)
 
     # The schedule needs the total number of steps in advance: one step per batch, one batch per groups_per_batch groups
@@ -74,8 +78,12 @@ def finetune(
         epoch_start = time.perf_counter()
 
         for number, batch in enumerate(batches, start=1):
+            batch_texts = []
+            for index in batch:
+                batch_texts.append(texts[index])
+
             # preprocess returns tensors on the CPU; the model may sit on a GPU
-            tokenized = batch_to_device(model.preprocess([texts[index] for index in batch]), model.device)
+            tokenized = batch_to_device(model.preprocess(batch_texts), model.device)
             embeddings = model(tokenized)["sentence_embedding"]
             labels = torch.tensor(label_of_product[batch], device=model.device)
 
@@ -104,8 +112,13 @@ def _split_groups_and_singletons(products: list[PreparedProduct], indices: list[
     for index in indices:
         members[products[index].model_id].append(index)
 
-    groups = [group for group in members.values() if len(group) > 1]
-    singletons = [group[0] for group in members.values() if len(group) == 1]
+    groups = []
+    singletons = []
+    for group in members.values():
+        if len(group) > 1:
+            groups.append(group)
+        else:
+            singletons.append(group[0])
 
     return groups, singletons
 
@@ -128,7 +141,10 @@ def _make_batches(
     batches = []
     for start in range(0, len(ordered_groups), groups_per_batch):
         batch_groups = ordered_groups[start : start + groups_per_batch]
-        batch = [index for group in batch_groups for index in group]
+
+        batch = []
+        for group in batch_groups:
+            batch.extend(group)
 
         fill, unused = _take_fill(products, batch_groups, unused, batch_size - len(batch))
         batches.append(batch + fill)
@@ -144,7 +160,8 @@ def _order_by_brand(products: list[PreparedProduct], groups: list[list[int]], rn
     # The shuffle before the stable sort gives the groups of one brand a new order every epoch
     rng.shuffle(shuffled)
 
-    return sorted(shuffled, key=lambda group: (products[group[0]].brand is None, products[group[0]].brand or ""))
+    ordered = sorted(shuffled, key=lambda group: (products[group[0]].brand is None, products[group[0]].brand or ""))
+    return ordered
 
 
 def _take_fill(
@@ -154,16 +171,33 @@ def _take_fill(
     n_fill: int,
 ) -> tuple[list[int], list[int]]:
     """Take n_fill singletons from unused, first of the batch's brands, then the next ones; returns (fill, still unused)."""
-    brands = {products[group[0]].brand for group in batch_groups} - {None}
+    # The known brands of the batch's groups
+    brands = set()
+    for group in batch_groups:
+        brand = products[group[0]].brand
+        if brand is not None:
+            brands.add(brand)
 
-    same_brand = [index for index in unused if products[index].brand in brands][:n_fill]
+    # The first n_fill unused singletons of those brands
+    same_brand = []
+    for index in unused:
+        if len(same_brand) >= n_fill:
+            break
+        if products[index].brand in brands:
+            same_brand.append(index)
+
     taken = set(same_brand)
-    remaining = [index for index in unused if index not in taken]
+    remaining = []
+    for index in unused:
+        if index not in taken:
+            remaining.append(index)
 
     # unused is shuffled, so the front of the list is a random draw
     random_fill = remaining[: n_fill - len(same_brand)]
 
-    return same_brand + random_fill, remaining[len(random_fill) :]
+    fill = same_brand + random_fill
+    still_unused = remaining[len(random_fill) :]
+    return fill, still_unused
 
 
 def _supcon_loss(embeddings: torch.Tensor, labels: torch.Tensor, temperature: float) -> torch.Tensor:
@@ -176,13 +210,22 @@ def _supcon_loss(embeddings: torch.Tensor, labels: torch.Tensor, temperature: fl
     batch_rows = range(len(label_list))
 
     # An anchor is a product whose modelID occurs more than once in the batch; the others are only negatives
-    anchors = [i for i in batch_rows if label_list.count(label_list[i]) > 1]
+    anchors = []
+    for i in batch_rows:
+        if label_list.count(label_list[i]) > 1:
+            anchors.append(i)
 
     anchor_losses = []
     for i in anchors:
         # A(i): every other product in the batch; P(i): those with the same modelID
-        a_of_i = [a for a in batch_rows if a != i]
-        p_of_i = [p for p in a_of_i if label_list[p] == label_list[i]]
+        a_of_i = []
+        p_of_i = []
+        for a in batch_rows:
+            if a == i:
+                continue
+            a_of_i.append(a)
+            if label_list[a] == label_list[i]:
+                p_of_i.append(a)
 
         scores_i = embeddings @ embeddings[i] / temperature
 
@@ -190,4 +233,5 @@ def _supcon_loss(embeddings: torch.Tensor, labels: torch.Tensor, temperature: fl
         anchor_losses.append(-log_fractions.mean())
 
     # Mean over the anchors instead of Khosla's sum, so the step size does not depend on the number of anchors
-    return torch.stack(anchor_losses).mean()
+    loss = torch.stack(anchor_losses).mean()
+    return loss

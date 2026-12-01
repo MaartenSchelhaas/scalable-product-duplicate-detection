@@ -197,7 +197,10 @@ def _average_linkage(distances: dict[tuple[int, int], float], subset_indices: li
 
 def _clusters_for_epsilon(merges: list[_Merge], subset_indices: list[int], epsilon: float) -> list[list[int]]:
     """Clusters after every merge with a distance of at most epsilon, singletons included."""
-    cluster_of_product = {index: [index] for index in subset_indices}
+    # Every product starts alone
+    cluster_of_product = {}
+    for index in subset_indices:
+        cluster_of_product[index] = [index]
 
     for merge in merges:
         # The merges are sorted by distance, so the first one above epsilon ends the replay

@@ -91,7 +91,8 @@ class MsmpPlusMethod(SimilarityMethod):
 
         key_parts = self._key_parts_of(first, second, gamma)
         h_sim = hybrid_similarity(title_sim, key_parts.avg_sim, key_parts.mw_perc, key_parts.match_share, mu)
-        return 1 - h_sim
+        distance = 1 - h_sim
+        return distance
 
     def parameter_grid(self) -> list[dict]:
         """Every combination of alpha, gamma and mu."""

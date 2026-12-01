@@ -17,7 +17,7 @@ import numpy as np
 def candidate_pairs(signatures: np.ndarray, subset_indices: list[int], rows: int) -> list[tuple[int, int]]:
     """Pairs of products that share a bucket in at least one band.
 
-    The rows of the signature matrix are cut into b = n_bits // rows bands of rows rows; leftover rows are unused.
+    The rows of the signature matrix are cut into b = n_rows // rows bands of rows rows; leftover rows are unused.
     Signatures holds every product, but only the products in subset_indices go into the buckets.
 
     Args:
@@ -28,11 +28,12 @@ def candidate_pairs(signatures: np.ndarray, subset_indices: list[int], rows: int
     Returns:
         list[tuple[int, int]]: Every candidate pair once, as (smaller index, larger index), sorted
     """
-    n_bits = signatures.shape[0]
-    if rows < 1 or rows > n_bits:
-        raise ValueError(f"rows must lie between 1 and n_bits ({n_bits}), got {rows}")
+    # Hyperplane bits or minhash values, one row per hash function
+    n_rows = signatures.shape[0]
+    if rows < 1 or rows > n_rows:
+        raise ValueError(f"rows must lie between 1 and the number of signature rows ({n_rows}), got {rows}")
 
-    bands = n_bits // rows
+    bands = n_rows // rows
 
     # A set, so a pair that shares a bucket in several bands is kept once
     pairs: set[tuple[int, int]] = set()
@@ -55,12 +56,12 @@ def _buckets_of_band(
     start: int,
     rows: int,
 ) -> dict[bytes, list[int]]:
-    """Products grouped by their rows start to start + rows: equal bits give the same key, hence the same bucket."""
+    """Products grouped by their rows start to start + rows: equal values give the same key, hence the same bucket."""
     buckets: dict[bytes, list[int]] = {}
 
     for index in subset_indices:
-        band_bits = signatures[start : start + rows, index]
-        key = band_bits.tobytes()
+        band_values = signatures[start : start + rows, index]
+        key = band_values.tobytes()
 
         if key not in buckets:
             buckets[key] = []

@@ -14,7 +14,7 @@ import pandas as pd
 from scalable_product_duplicate_detection import config
 
 # Linkage of the results to show, one that script 3 ran: "average" or "single"
-LINKAGE = "single"
+LINKAGE = "average"
 
 TITLE_OF_METRIC = {
     "pair_quality": "Pair quality",
@@ -115,7 +115,8 @@ def _f1_at_fractions(mean_per_r: pd.DataFrame) -> pd.DataFrame:
                 "f1_sd": row["f1_sd"],
             })
 
-    return pd.DataFrame(rows)
+    f1_at_fractions = pd.DataFrame(rows)
+    return f1_at_fractions
 
 
 if __name__ == "__main__":
