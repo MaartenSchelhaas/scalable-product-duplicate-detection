@@ -17,13 +17,14 @@ from scalable_product_duplicate_detection import lsh
 from scalable_product_duplicate_detection.bootstrap import Split
 from scalable_product_duplicate_detection.clustering import best_epsilon, cluster
 from scalable_product_duplicate_detection.data import PreparedProduct
+from scalable_product_duplicate_detection.evaluation import cluster_scores, lsh_scores
 
 
 class SimilarityMethod(ABC):
     """One duplicate detection method for one bootstrap.
 
     Use: fit(split) once, then per r and linkage: tune(r, linkage) on the tuning part and
-    find_duplicates(test, r, linkage) in the test part.
+    find_duplicates(test, r, linkage) in the test part, or tune_and_test(test, r, linkage) for both with the scores.
     """
 
     # Set by fit: column i is the signature of products[i], and the part the method tunes on
@@ -117,3 +118,41 @@ class SimilarityMethod(ABC):
         candidates = self.candidate_pairs(subset_indices, rows_per_band)
         clusters = cluster(self.distance, self.products, subset_indices, candidates, [epsilon], linkage)[epsilon]
         return candidates, clusters
+
+    def tune_and_test(self, test_indices: list[int], rows_per_band: int, linkage: str) -> dict:
+        """Tune on the tuning part, then the LSH and clustering scores on the test part with the tuned setting.
+
+        Args:
+            test_indices (list[int]): Positions in products of the test products
+            rows_per_band (int): r of the LSH
+            linkage (str): One of clustering.LINKAGES
+
+        Returns:
+            dict: r, b, t, the LSH scores, the tuned epsilon, precision, recall and F1, and the tuned setting besides
+            epsilon
+        """
+        self.tune(rows_per_band, linkage)
+        candidates, clusters = self.find_duplicates(test_indices, rows_per_band, linkage)
+        parameters, epsilon = self.tuned[(rows_per_band, linkage)]
+
+        lsh = lsh_scores(candidates, self.products, test_indices)
+        final = cluster_scores(clusters, self.products, test_indices)
+        signature_length = self.signature_matrix.shape[0]
+        bands = signature_length // rows_per_band
+
+        scores = {
+            "r": rows_per_band,
+            "b": bands,
+            "t": (1 / bands) ** (1 / rows_per_band),
+            "fraction_of_comparisons": lsh["fraction_of_comparisons"],
+            "pair_quality": lsh["pair_quality"],
+            "pair_completeness": lsh["pair_completeness"],
+            "f1_star": lsh["f1_star"],
+            "epsilon": epsilon,
+            "precision": final["precision"],
+            "recall": final["recall"],
+            "f1": final["f1"],
+        }
+        # The tuned setting besides epsilon; empty for the embedding runs
+        scores.update(parameters)
+        return scores
