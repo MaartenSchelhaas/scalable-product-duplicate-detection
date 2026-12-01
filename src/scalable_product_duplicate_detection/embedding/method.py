@@ -44,7 +44,7 @@ class EmbeddingMethod(SimilarityMethod):
         """
         Args:
             products (list[PreparedProduct]): All products, in load_products order
-            epsilons (list[float]): Epsilon grid that tune searches
+            epsilons (list[float]): Epsilon grid that tuning searches
             base_model_dir (Path): Folder of the base model, the starting point of fine-tuning
             model_dir (Path): Folder of the model: the base model, or the fine-tuned model of this bootstrap
             fine_tuned (bool): Whether model_dir holds (or gets) a model fine-tuned on the fine-tune part of this bootstrap

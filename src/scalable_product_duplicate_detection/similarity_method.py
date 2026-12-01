@@ -23,8 +23,7 @@ from scalable_product_duplicate_detection.evaluation import cluster_scores, lsh_
 class SimilarityMethod(ABC):
     """One duplicate detection method for one bootstrap.
 
-    Use: fit(split) once, then per r and linkage: tune(r, linkage) on the tuning part and
-    find_duplicates(test, r, linkage) in the test part, or tune_and_test(test, r, linkage) for both with the scores.
+    Use: fit(split) once, then tune_and_test(test, r, linkage) per r and linkage.
     """
 
     # Set by fit: column i is the signature of products[i], and the part the method tunes on
@@ -35,16 +34,13 @@ class SimilarityMethod(ABC):
         """
         Args:
             products (list[PreparedProduct]): All products, in load_products order
-            epsilons (list[float]): Epsilon grid that tune searches
+            epsilons (list[float]): Epsilon grid that tuning searches
         """
         self.products = products
         self.epsilons = epsilons
 
-        # The setting distance uses; tune and find_duplicates set it from the grid
+        # The setting distance uses; _tune and _find_duplicates set it from the grid
         self.parameters: dict = {}
-
-        # Per (r, linkage) the best setting and epsilon from tune, read by find_duplicates
-        self.tuned: dict[tuple[int, str], tuple[dict, float]] = {}
 
     @abstractmethod
     def fit(self, split: Split) -> None:
@@ -59,23 +55,63 @@ class SimilarityMethod(ABC):
 
     @abstractmethod
     def parameter_grid(self) -> list[dict]:
-        """Every setting tune tries besides epsilon; [{}] if the method only tunes epsilon."""
+        """Every setting tuning tries besides epsilon; [{}] if the method only tunes epsilon."""
 
-    def candidate_pairs(self, subset_indices: list[int], rows_per_band: int) -> list[tuple[int, int]]:
+    def tune_and_test(self, test_indices: list[int], rows_per_band: int, linkage: str) -> dict:
+        """Tune on the tuning part, then the LSH and clustering scores on the test part with the tuned setting.
+
+        Args:
+            test_indices (list[int]): Positions in products of the test products
+            rows_per_band (int): r of the LSH
+            linkage (str): One of clustering.LINKAGES
+
+        Returns:
+            dict: r, b, t, the LSH scores, the tuned epsilon, precision, recall and F1, and the tuned setting besides
+            epsilon
+        """
+        parameters, epsilon = self._tune(rows_per_band, linkage)
+        candidates, clusters = self._find_duplicates(test_indices, rows_per_band, linkage, parameters, epsilon)
+
+        candidate_scores = lsh_scores(candidates, self.products, test_indices)
+        final = cluster_scores(clusters, self.products, test_indices)
+        signature_length = self.signature_matrix.shape[0]
+        bands = signature_length // rows_per_band
+
+        scores = {
+            "r": rows_per_band,
+            "b": bands,
+            "t": (1 / bands) ** (1 / rows_per_band),
+            "fraction_of_comparisons": candidate_scores["fraction_of_comparisons"],
+            "pair_quality": candidate_scores["pair_quality"],
+            "pair_completeness": candidate_scores["pair_completeness"],
+            "f1_star": candidate_scores["f1_star"],
+            "epsilon": epsilon,
+            "precision": final["precision"],
+            "recall": final["recall"],
+            "f1": final["f1"],
+        }
+        # The tuned setting besides epsilon; empty for the embedding runs
+        scores.update(parameters)
+        return scores
+
+    def _candidate_pairs(self, subset_indices: list[int], rows_per_band: int) -> list[tuple[int, int]]:
         """LSH candidate pairs among subset_indices, with r = rows_per_band."""
         candidates = lsh.candidate_pairs(self.signature_matrix, subset_indices, rows_per_band)
         return candidates
 
-    def tune(self, rows_per_band: int, linkage: str) -> None:
-        """The setting and epsilon with the best F1 on the tuning candidates, stored in tuned[(rows_per_band, linkage)].
+    def _tune(self, rows_per_band: int, linkage: str) -> tuple[dict, float]:
+        """The setting and epsilon with the best F1 on the tuning candidates.
 
         On a tie the first setting of the grid and the smallest epsilon stay.
 
         Args:
             rows_per_band (int): r of the LSH
             linkage (str): One of clustering.LINKAGES
+
+        Returns:
+            tuple[dict, float]: The best setting besides epsilon, and the best epsilon
         """
-        candidates = self.candidate_pairs(self.tuning_indices, rows_per_band)
+        candidates = self._candidate_pairs(self.tuning_indices, rows_per_band)
 
         best = None
         # Below every possible F1, so the first setting always wins the first comparison
@@ -95,65 +131,30 @@ class SimilarityMethod(ABC):
         if best is None:
             raise ValueError("parameter_grid is empty")
 
-        self.tuned[(rows_per_band, linkage)] = best
+        return best
 
-    def find_duplicates(
+    def _find_duplicates(
         self,
         subset_indices: list[int],
         rows_per_band: int,
         linkage: str,
+        parameters: dict,
+        epsilon: float,
     ) -> tuple[list[tuple[int, int]], list[list[int]]]:
-        """Candidate pairs and clusters of subset_indices with the setting and epsilon that tune stored.
+        """Candidate pairs and clusters of subset_indices with a setting and epsilon from _tune.
 
         Args:
             subset_indices (list[int]): Positions in products of the products to search, e.g. the test part
-            rows_per_band (int): r of the LSH, tuned before with the same linkage
+            rows_per_band (int): r of the LSH
             linkage (str): One of clustering.LINKAGES
+            parameters (dict): Setting besides epsilon
+            epsilon (float): Largest distance at which clusters still merge
 
         Returns:
             tuple[list[tuple[int, int]], list[list[int]]]: The LSH candidate pairs and the clusters
         """
-        parameters, epsilon = self.tuned[(rows_per_band, linkage)]
         self.parameters = parameters
 
-        candidates = self.candidate_pairs(subset_indices, rows_per_band)
+        candidates = self._candidate_pairs(subset_indices, rows_per_band)
         clusters = cluster(self.distance, self.products, subset_indices, candidates, [epsilon], linkage)[epsilon]
         return candidates, clusters
-
-    def tune_and_test(self, test_indices: list[int], rows_per_band: int, linkage: str) -> dict:
-        """Tune on the tuning part, then the LSH and clustering scores on the test part with the tuned setting.
-
-        Args:
-            test_indices (list[int]): Positions in products of the test products
-            rows_per_band (int): r of the LSH
-            linkage (str): One of clustering.LINKAGES
-
-        Returns:
-            dict: r, b, t, the LSH scores, the tuned epsilon, precision, recall and F1, and the tuned setting besides
-            epsilon
-        """
-        self.tune(rows_per_band, linkage)
-        candidates, clusters = self.find_duplicates(test_indices, rows_per_band, linkage)
-        parameters, epsilon = self.tuned[(rows_per_band, linkage)]
-
-        lsh = lsh_scores(candidates, self.products, test_indices)
-        final = cluster_scores(clusters, self.products, test_indices)
-        signature_length = self.signature_matrix.shape[0]
-        bands = signature_length // rows_per_band
-
-        scores = {
-            "r": rows_per_band,
-            "b": bands,
-            "t": (1 / bands) ** (1 / rows_per_band),
-            "fraction_of_comparisons": lsh["fraction_of_comparisons"],
-            "pair_quality": lsh["pair_quality"],
-            "pair_completeness": lsh["pair_completeness"],
-            "f1_star": lsh["f1_star"],
-            "epsilon": epsilon,
-            "precision": final["precision"],
-            "recall": final["recall"],
-            "f1": final["f1"],
-        }
-        # The tuned setting besides epsilon; empty for the embedding runs
-        scores.update(parameters)
-        return scores
