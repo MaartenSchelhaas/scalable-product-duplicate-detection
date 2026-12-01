@@ -34,12 +34,13 @@ def make_split(model_ids: list[str], finetune_fraction: float, seed: int) -> Spl
     train, test = _draw_bootstrap(len(model_ids), seed)
     finetune, validation = _split_by_group(train, np.array(model_ids), finetune_fraction, seed)
 
-    return Split(
+    split = Split(
         train=train.tolist(),
         test=test.tolist(),
         finetune=finetune.tolist(),
         validation=validation.tolist(),
     )
+    return split
 
 
 def save_split(split: Split, splits_dir: Path, number: int) -> None:
@@ -63,7 +64,9 @@ def load_split(splits_dir: Path, number: int) -> Split:
     Returns:
         Split: Indices into the product list for train, test, finetune and validation
     """
-    return Split(**json.loads((splits_dir / f"bootstrap_{number}.json").read_text(encoding="utf-8")))
+    text = (splits_dir / f"bootstrap_{number}.json").read_text(encoding="utf-8")
+    split = Split(**json.loads(text))
+    return split
 
 
 def _draw_bootstrap(n_products: int, seed: int) -> tuple[np.ndarray, np.ndarray]:
@@ -85,4 +88,6 @@ def _split_by_group(train: np.ndarray, model_ids: np.ndarray, finetune_fraction:
     # The splitter returns positions in train, not product indices; train[...] turns them into product indices
     finetune_positions, validation_positions = next(splitter.split(train, groups=model_ids[train]))
 
-    return train[finetune_positions], train[validation_positions]
+    finetune = train[finetune_positions]
+    validation = train[validation_positions]
+    return finetune, validation

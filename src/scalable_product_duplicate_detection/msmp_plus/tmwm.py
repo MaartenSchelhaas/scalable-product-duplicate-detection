@@ -22,27 +22,10 @@ NOISE_WORDS = {"and", "or"}
 NOISE_CHARACTERS = ("&", "/", "-")
 
 
-def title_similarity(first_title: str, second_title: str, alpha: float) -> float:
-    """titleSim of MSM: TMWM (Vandic Algorithm 1) returning a similarity instead of a yes or no (MSM Sect. 3.2).
-
-    Args:
-        first_title (str): Title of one product
-        second_title (str): Title of the other product
-        alpha (float): Cosine similarity of the titles above which they count as the same product
-
-    Returns:
-        float: 1 if the cosine exceeds alpha; else title_similarity_below_alpha
-    """
-    cosine = title_cosine(first_title, second_title)
-    if cosine > alpha:
-        return 1.0
-
-    return title_similarity_below_alpha(first_title, second_title, cosine)
-
-
 def title_cosine(first_title: str, second_title: str) -> float:
     """Cosine similarity of the cleaned title words (Vandic Algorithm 1, line 2)."""
-    return _cosine(_title_words(first_title), _title_words(second_title))
+    cosine = _cosine(_title_words(first_title), _title_words(second_title))
+    return cosine
 
 
 def title_similarity_below_alpha(first_title: str, second_title: str, cosine: float) -> float:
@@ -122,7 +105,8 @@ def _avg_lv_sim(first_words: set[str], second_words: set[str]) -> float:
         for second in sorted(second_words):
             pairs.append((first, second))
 
-    return _length_weighted_similarity(pairs)
+    avg_lv_sim = _length_weighted_similarity(pairs)
+    return avg_lv_sim
 
 
 def _avg_lv_sim_mw(first_model_words: set[str], second_model_words: set[str]) -> float:
@@ -136,7 +120,8 @@ def _avg_lv_sim_mw(first_model_words: set[str], second_model_words: set[str]) ->
             if approximately_same and numbers_equal:
                 pairs.append((first, second))
 
-    return _length_weighted_similarity(pairs)
+    avg_lv_sim_mw = _length_weighted_similarity(pairs)
+    return avg_lv_sim_mw
 
 
 def _length_weighted_similarity(pairs: list[tuple[str, str]]) -> float:
@@ -153,7 +138,8 @@ def _length_weighted_similarity(pairs: list[tuple[str, str]]) -> float:
     if total_length == 0:
         return 0.0
 
-    return weighted_sum / total_length
+    similarity = weighted_sum / total_length
+    return similarity
 
 
 def _compare_model_words(first: str, second: str) -> tuple[bool, bool]:

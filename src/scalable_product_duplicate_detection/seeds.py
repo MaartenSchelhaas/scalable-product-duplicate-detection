@@ -15,4 +15,5 @@ def make_seeds(master_seed: int, n_bootstraps: int) -> list[int]:
     Returns:
         list[int]: One seed per bootstrap
     """
-    return np.random.SeedSequence(master_seed).generate_state(n_bootstraps).tolist()
+    seeds = np.random.SeedSequence(master_seed).generate_state(n_bootstraps).tolist()
+    return seeds

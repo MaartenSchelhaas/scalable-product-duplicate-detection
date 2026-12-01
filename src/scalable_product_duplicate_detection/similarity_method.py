@@ -63,7 +63,8 @@ class SimilarityMethod(ABC):
 
     def candidate_pairs(self, subset_indices: list[int], rows_per_band: int) -> list[tuple[int, int]]:
         """LSH candidate pairs among subset_indices, with r = rows_per_band."""
-        return lsh.candidate_pairs(self.signature_matrix, subset_indices, rows_per_band)
+        candidates = lsh.candidate_pairs(self.signature_matrix, subset_indices, rows_per_band)
+        return candidates
 
     def tune(self, rows_per_band: int, linkage: str) -> None:
         """The setting and epsilon with the best F1 on the tuning candidates, stored in tuned[(rows_per_band, linkage)].

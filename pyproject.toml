@@ -1,7 +1,7 @@
 [project]
 name = "scalable-product-duplicate-detection"
 version = "0.1.0"
-description = "Add your description here"
+description = "Scalable duplicate detection of TVs from web shops: fine-tuned embeddings with LSH, against an MSMP+ reproduction"
 readme = "README.md"
 authors = [
     { name = "MaartenSchelhaas", email = "543694ms@eur.nl" }
@@ -21,7 +21,8 @@ dependencies = [
 dev = [
     "jupyter"
 ]
-# Pick one: torch from PyPI, or torch with Intel GPU (XPU) support from PyTorch's own index
+# xpu: torch with Intel GPU support from PyTorch's own index. cpu only exists so uv can lock the PyPI torch and the
+# xpu torch side by side; plain uv sync already installs the PyPI torch
 cpu = [
     "torch>=2.5",
 ]
@@ -47,9 +48,6 @@ pytorch-triton-xpu = [
 name = "pytorch-xpu"
 url = "https://download.pytorch.org/whl/xpu"
 explicit = true
-
-[project.scripts]
-scalable-product-duplicate-detection = "scalable_product_duplicate_detection:main"
 
 [build-system]
 requires = ["uv_build>=0.11.33,<0.12.0"]

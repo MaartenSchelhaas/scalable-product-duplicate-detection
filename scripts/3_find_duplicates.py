@@ -33,7 +33,7 @@ BOOTSTRAPS = range(1, config.N_BOOTSTRAPS + 1)
 RUNS = ["fine_tuned", "msmp_plus"]
 
 # Linkages to run: "average", "single" or both, e.g. ["single", "average"]
-LINKAGES = ["single", "average"]
+LINKAGES = ["average"]
 
 R_VALUES_OF_RUN = {
     "fine_tuned": config.R_VALUES,

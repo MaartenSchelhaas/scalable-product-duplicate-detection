@@ -227,6 +227,7 @@ results/predictions/
 
 data/*
 !data/brands.csv
+!data/TVs-all-merged.json
 docs/
 notebooks/
 results/

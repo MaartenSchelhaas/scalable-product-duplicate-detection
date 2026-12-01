@@ -1,46 +1,19 @@
 """
-The distance of the Multi-component Similarity Method (MSM, van Bezu et al. 2015, Algorithm 1) between two products.
+The attribute parts and hSim of the Multi-component Similarity Method (MSM, van Bezu et al. 2015, Algorithm 1); the
+title part is in tmwm.py and MsmpPlusMethod combines them into the distance.
 """
 
 import re
 from collections import Counter
 from functools import lru_cache
 
-from scalable_product_duplicate_detection.data import PreparedProduct
 from scalable_product_duplicate_detection.msmp_plus.model_words import model_words, numeric_words
-from scalable_product_duplicate_detection.msmp_plus.tmwm import title_similarity
 
 # Length of a q-gram
 Q = 3
 
 # Marks the start and end of a string
 PADDING = "\x00"
-
-
-def msm_distance(
-    first: PreparedProduct,
-    second: PreparedProduct,
-    alpha: float,
-    gamma: float,
-    mu: float,
-) -> float:
-    """1 - hSim of two products.
-
-    The same-shop and different-brand rule is applied by the clustering
-
-    Args:
-        first (PreparedProduct): One product
-        second (PreparedProduct): The other product, from another shop
-        alpha (float): Title cosine above which TMWM counts the titles as the same product
-        gamma (float): Key similarity above which two keys count as the same attribute
-        mu (float): Weight of the title similarity
-
-    Returns:
-        float: The distance; it can leave [0, 1] when one key matches several keys, as m then exceeds minFeatures
-    """
-    avg_sim, mw_perc, match_share = key_components(first.features, second.features, gamma)
-    title_sim = title_similarity(first.title, second.title, alpha)
-    return 1 - hybrid_similarity(title_sim, avg_sim, mw_perc, match_share, mu)
 
 
 def key_components(
@@ -76,7 +49,8 @@ def _match_share(matches: int, first_features: dict[str, str], second_features: 
     if min_features == 0:
         return 0.0
 
-    return matches / min_features
+    match_share = matches / min_features
+    return match_share
 
 
 def hybrid_similarity(title_sim: float, avg_sim: float, mw_perc: float, match_share: float, mu: float) -> float:
@@ -236,7 +210,8 @@ def _cleaned_features(features: dict[str, str]) -> dict[str, tuple[str, str]]:
 
 def _clean_for_qgrams(text: str) -> str:
     """Remove commas, slashes and white space, as MSM does before comparing. Lowercase is done beforehand."""
-    return re.sub(r"[,/\s]", "", text)
+    cleaned = re.sub(r"[,/\s]", "", text)
+    return cleaned
 
 
 def _qgrams(text: str) -> Counter[str]:

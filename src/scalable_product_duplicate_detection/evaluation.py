@@ -125,4 +125,5 @@ def _ratio(numerator: float, denominator: float) -> float:
     if denominator == 0:
         return 0.0
 
-    return numerator / denominator
+    ratio = numerator / denominator
+    return ratio

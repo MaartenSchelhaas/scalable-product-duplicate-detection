@@ -70,7 +70,10 @@ def prepare(products: list[Product], brands_path: Path) -> list[PreparedProduct]
 
     for product in products:
         title = _clean_text(product.title)
-        features = {_clean_text(key): _clean_text(value) for key, value in product.features.items()}
+
+        features = {}
+        for key, value in product.features.items():
+            features[_clean_text(key)] = _clean_text(value)
 
         prepared.append(
             PreparedProduct(
@@ -99,7 +102,8 @@ def serialize(product: PreparedProduct) -> str:
     for key, value in product.features.items():
         parts.append(f"{key}: {value}")
 
-    return "; ".join(parts)
+    text = "; ".join(parts)
+    return text
 
 
 def _clean_text(text: str) -> str:
@@ -108,7 +112,8 @@ def _clean_text(text: str) -> str:
     text = text.lower()
     text = _remove_shop_names(text)
     text = _normalise_units(text)
-    return _tidy(text)
+    text = _tidy(text)
+    return text
 
 
 def _fix_encoding(text: str) -> str:
@@ -127,7 +132,8 @@ def _fix_encoding(text: str) -> str:
         text = text.replace(character, replacement)
 
     # Look-alike characters become plain ones, e.g. "²" becomes "2"; runs last as it would turn "º" into "o"
-    return unicodedata.normalize("NFKC", text)
+    text = unicodedata.normalize("NFKC", text)
+    return text
 
 
 def _remove_shop_names(text: str) -> str:
@@ -149,20 +155,26 @@ def _normalise_units(text: str) -> str:
     hertz = re.compile(r"(?<=\d)[ -]*(?:hertz|hz)(?![a-z])")
 
     text = inch.sub("inch", text)
-    return hertz.sub("hz", text)
+    text = hertz.sub("hz", text)
+    return text
 
 
 def _tidy(text: str) -> str:
     """Collapse repeated whitespace and strip the separators left at both ends."""
     # Removing a shop name leaves a trailing or leading " - " behind
     text = " ".join(text.split())
-    return text.strip(" -:,;")
+    text = text.strip(" -:,;")
+    return text
 
 
 def _build_brand_list(path: Path) -> set[str]:
     """Read the brand names from the brand list csv."""
+    brands = set()
     with path.open(encoding="utf-8", newline="") as file:
-        return {row["brand"] for row in csv.DictReader(file)}
+        for row in csv.DictReader(file):
+            brands.add(row["brand"])
+
+    return brands
 
 
 def _extract_brand(title: str, features: dict[str, str], brands: set[str]) -> str | None:
@@ -180,4 +192,8 @@ def _extract_brand(title: str, features: dict[str, str], brands: set[str]) -> st
     if len(found) > 1:
         raise ValueError(f"Several brands {found} found in: {text}")
 
-    return found[0] if found else None
+    brand = None
+    if found:
+        brand = found[0]
+
+    return brand

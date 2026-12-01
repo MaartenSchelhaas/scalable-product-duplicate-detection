@@ -35,7 +35,8 @@ def embed(model: SentenceTransformer, texts: list[str]) -> np.ndarray:
     Returns:
         np.ndarray: One row per text (384 columns for bge-small), each of length 1.
     """
-    return model.encode(texts, normalize_embeddings=True, convert_to_numpy=True, show_progress_bar=True)
+    vectors = model.encode(texts, normalize_embeddings=True, convert_to_numpy=True, show_progress_bar=True)
+    return vectors
 
 
 def _fastest_device() -> str:
