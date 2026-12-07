@@ -1,8 +1,9 @@
 """
-Find duplicate TVs in the test part of every bootstrap, with the fine-tuned embedding model and MSMP+
+Find duplicate TVs in the test part of every bootstrap, with the fine-tuned embedding model, the off-the-shelf
+embedding model (all comparisons only) and MSMP+
 
 clean all products (once)
-for each run (fine-tuned, MSMP+) and each linkage of LINKAGES:
+for each run of RUNS and each linkage of LINKAGES:
     for each bootstrap:
         fit: represent all products and hash them to signatures
         for each r of that run:
@@ -29,14 +30,16 @@ from scalable_product_duplicate_detection.similarity_method import SimilarityMet
 
 BOOTSTRAPS = range(1, config.N_BOOTSTRAPS + 1)
 
-# Similarity methods to run: "fine_tuned", "msmp_plus" or both
-RUNS = ["fine_tuned", "msmp_plus"]
+# Similarity methods to run: any of "fine_tuned", "off_the_shelf" and "msmp_plus"
+RUNS = ["fine_tuned", "off_the_shelf", "msmp_plus"]
 
-# Linkages to run: "average", "single" or both, e.g. ["single", "average"]
-LINKAGES = ["average"]
+# Linkages to run: "average", "single" or both
+LINKAGES = ["single", "average"]
 
 R_VALUES_OF_RUN = {
     "fine_tuned": config.R_VALUES,
+    # Only all comparisons (r = 1), as a reference for the fine-tuned model
+    "off_the_shelf": [1],
     "msmp_plus": config.MSMP_PLUS_R_VALUES,
 }
 
@@ -81,7 +84,8 @@ def _elapsed(start: float) -> str:
 def _similarity_method(run: str, products: list[PreparedProduct], number: int, seed: int) -> SimilarityMethod:
     """The similarity method of a run for one bootstrap, with the settings of config.
 
-    The fine-tuned run loads the saved model of the bootstrap, or fine-tunes it first if it is missing.
+    The fine-tuned run loads the saved model of the bootstrap, or fine-tunes it first if it is missing. The
+    off-the-shelf run loads the base model and tunes on all of the training part.
     """
     if run == "fine_tuned":
         similarity_method = EmbeddingMethod(
@@ -90,6 +94,24 @@ def _similarity_method(run: str, products: list[PreparedProduct], number: int, s
             base_model_dir=config.BASE_MODEL_DIR,
             model_dir=config.MODELS_DIR / f"bootstrap_{number}",
             fine_tuned=True,
+            max_tokens=config.MAX_TOKENS,
+            n_bits=config.N_BITS,
+            seed=seed,
+            epochs=config.FINETUNE_EPOCHS,
+            groups_per_batch=config.GROUPS_PER_BATCH,
+            batch_size=config.BATCH_SIZE,
+            learning_rate=config.LEARNING_RATE,
+            warmup_fraction=config.WARMUP_FRACTION,
+            temperature=config.TEMPERATURE,
+            retrain=False,
+        )
+    elif run == "off_the_shelf":
+        similarity_method = EmbeddingMethod(
+            products,
+            config.EPSILONS,
+            base_model_dir=config.BASE_MODEL_DIR,
+            model_dir=config.BASE_MODEL_DIR,
+            fine_tuned=False,
             max_tokens=config.MAX_TOKENS,
             n_bits=config.N_BITS,
             seed=seed,

@@ -1,10 +1,10 @@
 """
-Show the results of script 3 for LINKAGE: the mean over the bootstraps per run and r, the F1 of every run near a few
+Show the results of script 3: the mean over the bootstraps per run, linkage and r, the F1 of every curve near a few
 fractions of comparisons, and one figure of pair quality, pair completeness, F1* and F1 against the fraction of
-comparisons for the fine-tuned run and our MSMP+ reproduction, with published F1 as reference points
+comparisons, with the off-the-shelf model and published F1 as references
 
-Reads the scores file of every run of LABEL_OF_RUN with LINKAGE from config.PREDICTIONS_DIR. Writes the tables
-mean_per_r_{LINKAGE}.csv and f1_at_fractions_{LINKAGE}.csv to config.TABLES_DIR, and the figure to config.FIGURES_DIR.
+Reads the scores file of every (run, linkage) of CURVES and REFERENCE_LINES from config.PREDICTIONS_DIR. Writes the
+tables mean_per_r.csv and f1_at_fractions.csv to config.TABLES_DIR, and the figure to config.FIGURES_DIR.
 """
 
 import matplotlib.pyplot as plt
@@ -13,9 +13,6 @@ import pandas as pd
 
 from scalable_product_duplicate_detection import config
 
-# Linkage of the results to show, one that script 3 ran: "average" or "single"
-LINKAGE = "average"
-
 TITLE_OF_METRIC = {
     "pair_quality": "Pair quality",
     "pair_completeness": "Pair completeness",
@@ -23,70 +20,99 @@ TITLE_OF_METRIC = {
     "f1": "F1",
 }
 
-# The runs of the figure, with their labels
-LABEL_OF_RUN = {
-    "fine_tuned": "fine-tuned embeddings",
-    "msmp_plus": "MSMP+, reproduction",
-}
+# Curves of the figure: (run, linkage, label, color). The LSH does not depend on the linkage, so the first three
+# panels draw only the first curve of each run
+CURVES = [
+    ("fine_tuned", "average", "fine-tuned, average linkage", "C0"),
+    ("fine_tuned", "single", "fine-tuned, single linkage", "C2"),
+    ("msmp_plus", "single", "MSMP+ (ours), single linkage", "C1"),
+]
+
+# F1 with all comparisons, drawn as a dashed line in the F1 panel: (run, linkage, label, color)
+REFERENCE_LINES = [
+    ("off_the_shelf", "average", "off-the-shelf, average linkage, all comparisons", "C0"),
+]
 
 # Published F1 drawn as reference points: (label, fraction of comparisons, F1, marker)
 PUBLISHED_F1 = [
+    ("MSMP+, Hartveld et al.", 0.05, 0.49, "^"),
     ("MSM, van Bezu et al.", 1.0, 0.475, "s"),
     ("MSM, as reported by Hartveld et al.", 1.0, 0.525, "D"),
-    ("MSMP+, Hartveld et al.", 0.05, 0.49, "^"),
+]
+
+# Published pair completeness drawn as reference points: (fraction of comparisons, pair completeness, marker). The
+# marker matches the same method in PUBLISHED_F1, so it shares its legend entry
+PUBLISHED_PC = [
+    (0.10, 0.80, "^"),
 ]
 
 # Font size of the legend below the figure
 LEGEND_FONT_SIZE = 11
 
-# Fractions of comparisons for the table; per run the r with the closest mean fraction is reported
+# Fractions of comparisons for the table; per curve the r with the closest mean fraction is reported
 TABLE_FRACTIONS = [1.0, 0.05, 0.005]
 
 
 def main() -> None:
-    scores_of_runs = []
-    for run in LABEL_OF_RUN:
-        scores_of_runs.append(pd.read_csv(config.PREDICTIONS_DIR / f"{run}_{LINKAGE}_scores.csv"))
-    scores = pd.concat(scores_of_runs, ignore_index=True)
+    scores_of_files = []
+    for run, linkage, _, _ in CURVES + REFERENCE_LINES:
+        scores_of_files.append(pd.read_csv(config.PREDICTIONS_DIR / f"{run}_{linkage}_scores.csv"))
+    scores = pd.concat(scores_of_files, ignore_index=True)
 
     # The fraction is averaged too, so every r becomes one point of the mean curve
     columns = ["b", "t", "fraction_of_comparisons", "pair_quality", "pair_completeness", "f1_star", "epsilon",
                "precision", "recall", "f1"]
-    grouped = scores.groupby(["run", "r"])
+    grouped = scores.groupby(["run", "linkage", "r"])
     mean_per_r = grouped[columns].mean().reset_index()
     mean_per_r["f1_sd"] = grouped["f1"].std().to_numpy()
 
     config.TABLES_DIR.mkdir(parents=True, exist_ok=True)
-    mean_per_r_path = config.TABLES_DIR / f"mean_per_r_{LINKAGE}.csv"
+    mean_per_r_path = config.TABLES_DIR / "mean_per_r.csv"
     mean_per_r.to_csv(mean_per_r_path, index=False)
 
     f1_at_fractions = _f1_at_fractions(mean_per_r)
-    f1_at_fractions_path = config.TABLES_DIR / f"f1_at_fractions_{LINKAGE}.csv"
+    f1_at_fractions_path = config.TABLES_DIR / "f1_at_fractions.csv"
     f1_at_fractions.to_csv(f1_at_fractions_path, index=False)
 
     figure, axes = plt.subplots(1, 4, figsize=(16, 4))
 
     for axis, (metric, title) in zip(axes, TITLE_OF_METRIC.items()):
-        for run, label in LABEL_OF_RUN.items():
-            curve = mean_per_r[mean_per_r["run"] == run]
-            axis.plot(curve["fraction_of_comparisons"], curve[metric], marker=".", label=label)
+        runs_drawn = []
+        for run, linkage, label, color in CURVES:
+            if metric != "f1" and run in runs_drawn:
+                continue
+            runs_drawn.append(run)
+
+            curve = _curve(mean_per_r, run, linkage)
+            axis.plot(curve["fraction_of_comparisons"], curve[metric], marker=".", color=color, label=label)
 
         axis.set_xscale("log")
         axis.set_xlabel("fraction of comparisons")
         axis.set_title(title)
 
+    # Second panel, as in the order of TITLE_OF_METRIC
+    pair_completeness_axis = axes[1]
+    for fraction, pair_completeness, marker in PUBLISHED_PC:
+        pair_completeness_axis.scatter(fraction, pair_completeness, marker=marker, color="black", zorder=3)
+
+    # The legend lists the entries in drawing order, column by column, so this order puts related entries together
     f1_axis = axes[-1]
     for label, fraction, f1, marker in PUBLISHED_F1:
         f1_axis.scatter(fraction, f1, marker=marker, color="black", zorder=3, label=f"{label}, published")
-    # One legend in a row below all panels, as it is too wide for a corner of one panel
+
+    for run, linkage, label, color in REFERENCE_LINES:
+        f1 = _curve(mean_per_r, run, linkage)["f1"].iloc[0]
+        f1_axis.axhline(f1, linestyle="--", color=color, label=label)
+
+    # One legend below all panels, as it is too wide for a corner of one panel
     handles, labels = f1_axis.get_legend_handles_labels()
-    figure.legend(handles, labels, loc="lower center", ncol=len(labels), fontsize=LEGEND_FONT_SIZE, frameon=False,
+    figure.legend(handles, labels, loc="lower center", ncol=4, fontsize=LEGEND_FONT_SIZE, frameon=False,
                   columnspacing=1.2, handlelength=1.5)
 
-    # Leave room at the bottom for the legend
-    figure.tight_layout(rect=(0, 0.08, 1, 1))
+    # Leave room at the bottom for the two rows of the legend
+    figure.tight_layout(rect=(0, 0.14, 1, 1))
     config.FIGURES_DIR.mkdir(parents=True, exist_ok=True)
-    figure_path = config.FIGURES_DIR / f"metrics_vs_fraction_{LINKAGE}_log.png"
+    figure_path = config.FIGURES_DIR / "metrics_vs_fraction_log.png"
     figure.savefig(figure_path, dpi=200)
     plt.close(figure)
 
@@ -95,11 +121,17 @@ def main() -> None:
     print(f"figure: {figure_path}")
 
 
+def _curve(mean_per_r: pd.DataFrame, run: str, linkage: str) -> pd.DataFrame:
+    """The rows of mean_per_r of one run and linkage, one per r."""
+    curve = mean_per_r[(mean_per_r["run"] == run) & (mean_per_r["linkage"] == linkage)]
+    return curve
+
+
 def _f1_at_fractions(mean_per_r: pd.DataFrame) -> pd.DataFrame:
-    """Per run and fraction of TABLE_FRACTIONS the row of the r whose mean fraction is closest."""
+    """Per curve of CURVES and fraction of TABLE_FRACTIONS the row of the r whose mean fraction is closest."""
     rows = []
-    for run in mean_per_r["run"].unique():
-        curve = mean_per_r[mean_per_r["run"] == run]
+    for run, linkage, _, _ in CURVES:
+        curve = _curve(mean_per_r, run, linkage)
         fractions = curve["fraction_of_comparisons"].to_numpy()
 
         for target in TABLE_FRACTIONS:
@@ -108,9 +140,11 @@ def _f1_at_fractions(mean_per_r: pd.DataFrame) -> pd.DataFrame:
             row = curve.iloc[position]
             rows.append({
                 "run": run,
+                "linkage": linkage,
                 "target_fraction": target,
                 "r": row["r"],
                 "fraction_of_comparisons": row["fraction_of_comparisons"],
+                "pair_completeness": row["pair_completeness"],
                 "f1": row["f1"],
                 "f1_sd": row["f1_sd"],
             })

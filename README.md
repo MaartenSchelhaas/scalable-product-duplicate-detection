@@ -6,8 +6,9 @@ supervised contrastive loss on known duplicates. Random-hyperplane LSH on these 
 and hierarchical clustering of the candidates gives the duplicates.
 
 As a benchmark, MSMP+ (Hartveld et al. 2018) is reimplemented: model words, minhash LSH and the MSM similarity.
-Averaged over 5 bootstraps, the fine-tuned embeddings reach an F1 of 0.56 with all comparisons and still 0.56 at about
-3% of the comparisons; our MSMP+ reproduction reaches 0.34 and 0.32.
+Averaged over 5 bootstraps, the fine-tuned embeddings with average linkage reach an F1 of 0.56 with all comparisons,
+0.55 at 6% and still 0.55 at 0.2% of the comparisons. Our MSMP+ reimplementation with single linkage reaches 0.33 at
+92% and 0.31 at 3% of the comparisons.
 
 ## Setup
 
@@ -33,11 +34,11 @@ Run the scripts in order, e.g. `uv run python scripts/1_make_splits.py`:
 | `0_download_model.py`  | Downloads the base embedding model                                                | `models/bge-small-en-v1.5/`                    |
 | `1_make_splits.py`     | Draws the bootstraps; the out-of-bag products are the test part                   | `results/splits/`                              |
 | `2_finetune.py`        | Fine-tunes the model on every bootstrap (about 2 hours for all 5 on a laptop GPU) | `models/bootstrap_<n>/`, `results/finetune/` |
-| `3_find_duplicates.py` | LSH, tuning and clustering for both methods over a range of r                     | `results/predictions/`                         |
+| `3_find_duplicates.py` | LSH, tuning and clustering per method and linkage over a range of r                | `results/predictions/`                         |
 | `4_evaluation.py`      | Mean scores over the bootstraps and the figure                                    | `results/tables/`, `results/figures/`        |
 
 Settings live in `src/scalable_product_duplicate_detection/config.py`. What to run is set at the top of the scripts:
-`RUNS` and `LINKAGES` in script 3 (average linkage by default, single linkage possible), `LINKAGE` in script 4.
+`RUNS` and `LINKAGES` in script 3, and the curves of the figure in `CURVES` and `REFERENCE_LINES` in script 4.
 
 ## Structure
 
