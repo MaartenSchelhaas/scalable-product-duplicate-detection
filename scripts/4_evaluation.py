@@ -46,6 +46,9 @@ PUBLISHED_PC = [
     (0.10, 0.80, "^"),
 ]
 
+# Size of the 2 by 2 figure in inches; the report scales it to the text width, so a smaller width gives larger text
+FIGURE_SIZE = (8, 5.6)
+
 # Font size of the legend below the figure
 LEGEND_FONT_SIZE = 11
 
@@ -74,9 +77,10 @@ def main() -> None:
     f1_at_fractions_path = config.TABLES_DIR / "f1_at_fractions.csv"
     f1_at_fractions.to_csv(f1_at_fractions_path, index=False)
 
-    figure, axes = plt.subplots(1, 4, figsize=(16, 4))
+    # Shared x axes, so only the bottom row shows its tick labels
+    figure, axes = plt.subplots(2, 2, figsize=FIGURE_SIZE, sharex=True)
 
-    for axis, (metric, title) in zip(axes, TITLE_OF_METRIC.items()):
+    for position, (axis, (metric, title)) in enumerate(zip(axes.flat, TITLE_OF_METRIC.items())):
         runs_drawn = []
         for run, linkage, label, color in CURVES:
             if metric != "f1" and run in runs_drawn:
@@ -87,16 +91,19 @@ def main() -> None:
             axis.plot(curve["fraction_of_comparisons"], curve[metric], marker=".", color=color, label=label)
 
         axis.set_xscale("log")
-        axis.set_xlabel("fraction of comparisons")
         axis.set_title(title)
 
-    # Second panel, as in the order of TITLE_OF_METRIC
-    pair_completeness_axis = axes[1]
+        # Bottom row
+        if position >= 2:
+            axis.set_xlabel("fraction of comparisons")
+
+    # Top right panel, as in the order of TITLE_OF_METRIC
+    pair_completeness_axis = axes[0, 1]
     for fraction, pair_completeness, marker in PUBLISHED_PC:
         pair_completeness_axis.scatter(fraction, pair_completeness, marker=marker, color="black", zorder=3)
 
     # The legend lists the entries in drawing order, column by column, so this order puts related entries together
-    f1_axis = axes[-1]
+    f1_axis = axes[1, 1]
     for label, fraction, f1, marker in PUBLISHED_F1:
         f1_axis.scatter(fraction, f1, marker=marker, color="black", zorder=3, label=f"{label}, published")
 
@@ -106,11 +113,11 @@ def main() -> None:
 
     # One legend below all panels, as it is too wide for a corner of one panel
     handles, labels = f1_axis.get_legend_handles_labels()
-    figure.legend(handles, labels, loc="lower center", ncol=4, fontsize=LEGEND_FONT_SIZE, frameon=False,
+    figure.legend(handles, labels, loc="lower center", ncol=2, fontsize=LEGEND_FONT_SIZE, frameon=False,
                   columnspacing=1.2, handlelength=1.5)
 
-    # Leave room at the bottom for the two rows of the legend
-    figure.tight_layout(rect=(0, 0.14, 1, 1))
+    # Leave room at the bottom for the four rows of the legend
+    figure.tight_layout(rect=(0, 0.2, 1, 1))
     config.FIGURES_DIR.mkdir(parents=True, exist_ok=True)
     figure_path = config.FIGURES_DIR / "metrics_vs_fraction_log.png"
     figure.savefig(figure_path, dpi=200)
